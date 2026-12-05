@@ -36,6 +36,10 @@ class ReorderNotesDialog extends StatelessWidget {
       subtitle: count < 2
           ? "Once there are a few notes, put them in order here."
           : "Drag a note to where it belongs.",
+      // The list scrolls by itself, so on a short screen it's made shorter
+      // to fit, rather than running on under the button, where a note being
+      // dragged couldn't reach.
+      contentScrolls: true,
       content: [
         if (count == 0)
           Padding(

@@ -458,6 +458,8 @@ class _ParentDialog extends StatelessWidget {
       icon: Icons.account_tree_rounded,
       title: "Part Of",
       subtitle: "Pick the task this one is a part of.",
+      // Its rows scroll by themselves, made fewer on a short screen.
+      contentScrolls: true,
       content: [
         ConstrainedBox(
           // About six rows, then they scroll.

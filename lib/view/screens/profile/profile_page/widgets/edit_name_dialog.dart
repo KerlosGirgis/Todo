@@ -60,72 +60,73 @@ class _EditNameDialogState extends State<EditNameDialog> {
       maxWidth: 400,
       inset: 32,
       padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            "Edit Name",
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: context.colors.wB,
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              letterSpacing: -0.4,
+      header: Padding(
+        padding: const EdgeInsets.only(bottom: 22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              "Edit Name",
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: context.colors.wB,
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                letterSpacing: -0.4,
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            "The name the app greets you by.",
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: context.colors.wB.withValues(alpha: 0.55),
-              fontSize: 14,
+            const SizedBox(height: 6),
+            Text(
+              "The name the app greets you by.",
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: context.colors.wB.withValues(alpha: 0.55),
+                fontSize: 14,
+              ),
             ),
-          ),
-          const SizedBox(height: 22),
-          TextField(
-            controller: _nameController,
-            autofocus: true,
-            maxLines: 1,
-            maxLength: UserViewModel.maxNameLength,
-            textCapitalization: TextCapitalization.words,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _save(),
-            cursorColor: AppPalette.accent,
-            style: TextStyle(fontSize: 18, color: context.colors.wB),
-            decoration: formFieldDecoration(context, hint: "Your name")
-                .copyWith(
-                  counterStyle: TextStyle(
-                    color: context.colors.wB.withValues(alpha: 0.4),
-                  ),
-                ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: ProfileButton(
-                  label: "Cancel",
-                  tinted: true,
-                  onPressed: () => Navigator.of(context).pop(),
+          ],
+        ),
+      ),
+      footer: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: ProfileButton(
+                label: "Cancel",
+                tinted: true,
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ),
+            const SizedBox(width: 12),
+            // Only once there's a name to save, as on the app's other forms.
+            Expanded(
+              child: ListenableBuilder(
+                listenable: _nameController,
+                builder: (context, child) => ProfileButton(
+                  label: "Save",
+                  onPressed: _hasName ? _save : null,
                 ),
               ),
-              const SizedBox(width: 12),
-              // Only once there's a name to save, as on the app's other
-              // forms.
-              Expanded(
-                child: ListenableBuilder(
-                  listenable: _nameController,
-                  builder: (context, child) => ProfileButton(
-                    label: "Save",
-                    onPressed: _hasName ? _save : null,
-                  ),
-                ),
-              ),
-            ],
+            ),
+          ],
+        ),
+      ),
+      child: TextField(
+        controller: _nameController,
+        autofocus: true,
+        maxLines: 1,
+        maxLength: UserViewModel.maxNameLength,
+        textCapitalization: TextCapitalization.words,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _save(),
+        cursorColor: AppPalette.accent,
+        style: TextStyle(fontSize: 18, color: context.colors.wB),
+        decoration: formFieldDecoration(context, hint: "Your name").copyWith(
+          counterStyle: TextStyle(
+            color: context.colors.wB.withValues(alpha: 0.4),
           ),
-        ],
+        ),
       ),
     );
   }

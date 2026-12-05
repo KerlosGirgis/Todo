@@ -378,61 +378,116 @@ Future<Color> pickCustomColor(
   BuildContext context,
   Color current,
   String title,
-) {
-  return showColorPickerDialog(
+) async {
+  // Fades and grows in, like the dialog it opens from.
+  final picked = await showFormDialog<Color>(
     context,
-    current,
-    pickersEnabled: const {
-      ColorPickerType.both: false,
-      ColorPickerType.primary: true,
-      ColorPickerType.accent: false,
-      ColorPickerType.bw: false,
-      ColorPickerType.custom: false,
-      ColorPickerType.customSecondary: false,
-      ColorPickerType.wheel: true,
-    },
-    // Round, like the palette's swatches, and ringed, so a shade as dark as
-    // the dialog still shows.
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    hasBorder: true,
-    borderColor: context.colors.wB.withValues(alpha: 0.14),
-    spacing: 6,
-    runSpacing: 6,
-    wheelDiameter: 220,
-    heading: Text(
-      title,
-      style: TextStyle(
-        color: context.colors.wB,
-        fontSize: 21,
-        fontWeight: FontWeight.bold,
-        letterSpacing: -0.4,
-      ),
-    ),
-    subheading: const _PickerSubheading("Shades"),
-    wheelSubheading: const _PickerSubheading("Shades"),
-    selectedPickerTypeColor: AppPalette.accent,
-    backgroundColor: context.colors.dialogBackground,
-    surfaceTintColor: Colors.transparent,
-    shape: RoundedSuperellipseBorder(
-      borderRadius: const BorderRadius.all(Radius.circular(28)),
-      side: context.colors.dialogSide,
-    ),
-    barrierColor: Colors.black54,
-    actionButtons: ColorPickerActionButtons(
-      dialogOkButtonLabel: "Choose",
-      dialogOkButtonStyle: TextButton.styleFrom(
-        foregroundColor: context.colors.moreLess,
-      ),
-      dialogCancelButtonStyle: TextButton.styleFrom(
-        foregroundColor: context.colors.moreLess,
-      ),
-    ),
-    // Fades and grows in, like the dialog it opens from.
-    transitionDuration: const Duration(milliseconds: 300),
-    transitionBuilder: formDialogTransition,
+    _CustomColorDialog(current: current, title: title),
   );
+  return picked ?? current;
+}
+
+/// The picker for any colour, from Material's swatches and their shades or
+/// on a wheel, under its [title], and Cancel and Choose under it, which
+/// stay where they are, with the title, while the picker scrolls between
+/// them, on a screen too short for it. Gives the colour chosen, or null.
+class _CustomColorDialog extends StatefulWidget {
+  const _CustomColorDialog({required this.current, required this.title});
+
+  final Color current;
+  final String title;
+
+  @override
+  State<_CustomColorDialog> createState() => _CustomColorDialogState();
+}
+
+class _CustomColorDialogState extends State<_CustomColorDialog> {
+  /// How big the swatches are, and the room round the picker.
+  static const _swatch = 38.0;
+  static const _padding = 16.0;
+
+  /// The colour picked so far. It goes back to the picker should this be
+  /// drawn again, as a picker drawn on any other colour starts over from
+  /// that one.
+  late Color _picked = widget.current;
+
+  @override
+  Widget build(BuildContext context) {
+    final buttonStyle = TextButton.styleFrom(
+      foregroundColor: context.colors.moreLess,
+    );
+    return DialogFrame(
+      // As wide as the package's own dialog was: the screen's width but 40
+      // either side, and no wider, with a phone on its side, than the width
+      // it measured its swatches at, side by side.
+      inset: 40,
+      maxWidth: ColorTools.primaryColors.length * _swatch + 2 * _padding,
+      padding: EdgeInsets.zero,
+      header: Padding(
+        // With the picker's gap under it.
+        padding: const EdgeInsets.fromLTRB(_padding, _padding, _padding, 8),
+        child: Center(
+          child: Text(
+            widget.title,
+            style: TextStyle(
+              color: context.colors.wB,
+              fontSize: 21,
+              fontWeight: FontWeight.bold,
+              letterSpacing: -0.4,
+            ),
+          ),
+        ),
+      ),
+      // The buttons as a dialog of Material's lays them out.
+      footer: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child: OverflowBar(
+          alignment: MainAxisAlignment.end,
+          spacing: 8,
+          overflowAlignment: OverflowBarAlignment.end,
+          children: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              style: buttonStyle,
+              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(_picked),
+              style: buttonStyle,
+              child: const Text("Choose"),
+            ),
+          ],
+        ),
+      ),
+      child: ColorPicker(
+        color: _picked,
+        onColorChanged: (color) => _picked = color,
+        padding: const EdgeInsets.fromLTRB(_padding, 0, _padding, _padding),
+        pickersEnabled: const {
+          ColorPickerType.both: false,
+          ColorPickerType.primary: true,
+          ColorPickerType.accent: false,
+          ColorPickerType.bw: false,
+          ColorPickerType.custom: false,
+          ColorPickerType.customSecondary: false,
+          ColorPickerType.wheel: true,
+        },
+        // Round, like the palette's swatches, and ringed, so a shade as dark
+        // as the dialog still shows.
+        width: _swatch,
+        height: _swatch,
+        borderRadius: _swatch / 2,
+        hasBorder: true,
+        borderColor: context.colors.wB.withValues(alpha: 0.14),
+        spacing: 6,
+        runSpacing: 6,
+        wheelDiameter: 220,
+        subheading: const _PickerSubheading("Shades"),
+        wheelSubheading: const _PickerSubheading("Shades"),
+        selectedPickerTypeColor: AppPalette.accent,
+      ),
+    );
+  }
 }
 
 /// A heading over the colour picker's shades.

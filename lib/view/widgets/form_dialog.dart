@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/extensions/theme_extensions.dart';
@@ -58,7 +61,9 @@ void closeFormDialog(BuildContext context) {
 /// A dialog in the style of the profile page's, under a header of its own:
 /// an [icon] on a tile in the app's blues, then the [title] over a line of
 /// [subtitle], and a button at the end that closes it. Then its [content],
-/// if it has any, and its [actions] side by side at the bottom.
+/// if it has any, and its [actions] side by side at the bottom. The header
+/// and the actions stay where they are while the content scrolls between
+/// them, on a screen too short for all of it.
 class FormDialog extends StatelessWidget {
   const FormDialog({
     super.key,
@@ -67,6 +72,7 @@ class FormDialog extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.content,
+    this.contentScrolls = false,
     required this.actions,
   });
 
@@ -78,69 +84,91 @@ class FormDialog extends StatelessWidget {
   final String title;
   final String subtitle;
   final List<Widget> content;
+
+  /// Whether the [content] scrolls by itself, as a list of notes does, so
+  /// it's given the room between the header and the actions, to fit in as
+  /// it can, rather than scrolled.
+  final bool contentScrolls;
   final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
     return DialogFrame(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              _HeaderIcon(icon, color: color),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        color: context.colors.wB,
-                        fontSize: 21,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: -0.4,
-                      ),
+      header: Padding(
+        padding: const EdgeInsets.only(bottom: 20),
+        child: Row(
+          children: [
+            _HeaderIcon(icon, color: color),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: context.colors.wB,
+                      fontSize: 21,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: -0.4,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: context.colors.wB.withValues(alpha: 0.55),
-                        fontSize: 13.5,
-                        height: 1.3,
-                      ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      color: context.colors.wB.withValues(alpha: 0.55),
+                      fontSize: 13.5,
+                      height: 1.3,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              const _CloseButton(),
-            ],
-          ),
-          if (content.isNotEmpty) ...[const SizedBox(height: 20), ...content],
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              for (final (index, action) in actions.indexed) ...[
-                if (index > 0) const SizedBox(width: 12),
-                Expanded(child: action),
-              ],
-            ],
-          ),
-        ],
+            ),
+            const SizedBox(width: 8),
+            const _CloseButton(),
+          ],
+        ),
       ),
+      childScrolls: contentScrolls,
+      footer: Padding(
+        // Straight under the header's gap when there's no content.
+        padding: EdgeInsets.only(top: content.isEmpty ? 0 : 20),
+        child: Row(
+          children: [
+            for (final (index, action) in actions.indexed) ...[
+              if (index > 0) const SizedBox(width: 12),
+              Expanded(child: action),
+            ],
+          ],
+        ),
+      ),
+      child: content.isEmpty
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Each shrinks to the room it's given, when it scrolls by
+                // itself.
+                for (final part in content)
+                  contentScrolls ? Flexible(child: part) : part,
+              ],
+            ),
     );
   }
 }
 
 /// What the app's dialogs are drawn on: the dialogs' colour, with large
 /// round corners and the theme's hairline round them, at most [maxWidth]
-/// wide and [inset] in from the sides of the screen. Their [child] scrolls
-/// on a screen too short for it, set in by [padding]. The sizes are a
-/// [FormDialog]'s unless given.
+/// wide and [inset] in from the sides of the screen. It sits in the middle
+/// of the screen, as far as the status bar and the navigation bar, or the
+/// keyboard, let it: on a screen too short for it, it stays 24 clear of
+/// them. Its [header] and [footer], if it has them, stay where they are
+/// while its [child] scrolls between them, unless that would leave the
+/// child too little room, when the three scroll together. Without either,
+/// the child scrolls as a whole. All of it is set in by [padding]. The
+/// sizes are a [FormDialog]'s unless given.
 class DialogFrame extends StatelessWidget {
   const DialogFrame({
     super.key,
@@ -148,7 +176,10 @@ class DialogFrame extends StatelessWidget {
     this.inset = 24,
     this.padding = const EdgeInsets.all(20),
     this.clipBehavior,
-    required this.child,
+    this.header,
+    this.child,
+    this.childScrolls = false,
+    this.footer,
   });
 
   final double maxWidth;
@@ -157,21 +188,338 @@ class DialogFrame extends StatelessWidget {
 
   /// How what's in it is cut to its corners, if it is.
   final Clip? clipBehavior;
-  final Widget child;
+
+  /// What stays at the top, such as the title, with the gap under it.
+  final Widget? header;
+  final Widget? child;
+
+  /// Whether the [child] scrolls by itself, as a list does, so it's given
+  /// the room between the [header] and [footer] rather than scrolled.
+  final bool childScrolls;
+
+  /// What stays at the bottom, such as the buttons, with the gap over them.
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: context.colors.dialogBackground,
-      surfaceTintColor: Colors.transparent,
-      clipBehavior: clipBehavior,
-      insetPadding: EdgeInsets.symmetric(horizontal: inset, vertical: 24),
-      constraints: BoxConstraints(minWidth: 280, maxWidth: maxWidth),
-      shape: RoundedSuperellipseBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(28)),
-        side: context.colors.dialogSide,
+    // A Dialog's, but placed clear of the system's bars.
+    return Semantics(
+      role: SemanticsRole.dialog,
+      child: AnimatedPadding(
+        padding:
+            MediaQuery.viewInsetsOf(context) +
+            EdgeInsets.symmetric(horizontal: inset, vertical: 24),
+        duration: const Duration(milliseconds: 100),
+        curve: Curves.decelerate,
+        child: MediaQuery.removeViewInsets(
+          removeLeft: true,
+          removeTop: true,
+          removeRight: true,
+          removeBottom: true,
+          context: context,
+          child: CustomSingleChildLayout(
+            delegate: _DialogPlacement(MediaQuery.paddingOf(context)),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: 280, maxWidth: maxWidth),
+              child: Material(
+                color: context.colors.dialogBackground,
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: const BorderRadius.all(Radius.circular(28)),
+                  side: context.colors.dialogSide,
+                ),
+                clipBehavior: clipBehavior ?? Clip.none,
+                child: _layOut(context),
+              ),
+            ),
+          ),
+        ),
       ),
-      child: SingleChildScrollView(padding: padding, child: child),
+    );
+  }
+
+  Widget _layOut(BuildContext context) {
+    final header = this.header;
+    final child = this.child;
+    final footer = this.footer;
+    if (header == null && footer == null) {
+      return SingleChildScrollView(padding: padding, child: child);
+    }
+    final edges = padding.resolve(Directionality.of(context));
+    final sides = EdgeInsets.only(left: edges.left, right: edges.right);
+    final childPadding = sides.copyWith(
+      top: header == null ? edges.top : 0,
+      bottom: footer == null ? edges.bottom : 0,
+    );
+    return LayoutBuilder(
+      // Scrolls only once the dialog is too short for the header and footer
+      // to stay where they are.
+      builder: (context, constraints) => SingleChildScrollView(
+        child: _FixedEnds(
+          maxHeight: constraints.maxHeight,
+          bodyScrolls: childScrolls,
+          header: header == null
+              ? null
+              : Padding(
+                  padding: sides.copyWith(top: edges.top),
+                  child: header,
+                ),
+          body: child == null
+              ? null
+              : childScrolls
+              ? Padding(padding: childPadding, child: child)
+              : _ScrollingBody(
+                  padding: childPadding,
+                  under: header != null,
+                  over: footer != null,
+                  child: child,
+                ),
+          footer: footer == null
+              ? null
+              : Padding(
+                  padding: sides.copyWith(bottom: edges.bottom),
+                  child: footer,
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Places a dialog in the middle of the room it has, as a [Dialog] does,
+/// but clear of [bars], how far in the status bar and the navigation bar
+/// come: no taller than the room between them, and moved off one it would
+/// cover.
+class _DialogPlacement extends SingleChildLayoutDelegate {
+  const _DialogPlacement(this.bars);
+
+  final EdgeInsets bars;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    return constraints.loosen().copyWith(
+      maxHeight: math.max(0.0, constraints.maxHeight - bars.vertical),
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final middle = (size.height - childSize.height) / 2;
+    final lowest = size.height - bars.bottom - childSize.height;
+    return Offset(
+      (size.width - childSize.width) / 2,
+      math.max(bars.top, math.min(middle, lowest)),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_DialogPlacement oldDelegate) => bars != oldDelegate.bars;
+}
+
+/// The parts of a dialog whose header and footer stay where they are.
+enum _Part { header, body, footer }
+
+/// Lays out a dialog's [header], [body] and [footer] one under another, as
+/// wide as the dialog, with the body given the room the others leave it of
+/// [maxHeight], to scroll in. With too little room for that, it has all it
+/// wants instead, unless it [bodyScrolls] itself, and then a little, and
+/// all three scroll in the dialog's scroll view.
+class _FixedEnds extends SlottedMultiChildRenderObjectWidget<_Part, RenderBox> {
+  const _FixedEnds({
+    required this.maxHeight,
+    required this.bodyScrolls,
+    this.header,
+    this.body,
+    this.footer,
+  });
+
+  /// The tallest the dialog can be.
+  final double maxHeight;
+  final bool bodyScrolls;
+  final Widget? header;
+  final Widget? body;
+  final Widget? footer;
+
+  @override
+  Iterable<_Part> get slots => _Part.values;
+
+  @override
+  Widget? childForSlot(_Part slot) => switch (slot) {
+    _Part.header => header,
+    _Part.body => body,
+    _Part.footer => footer,
+  };
+
+  @override
+  _RenderFixedEnds createRenderObject(BuildContext context) =>
+      _RenderFixedEnds(maxHeight: maxHeight, bodyScrolls: bodyScrolls);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderFixedEnds renderObject) {
+    renderObject
+      ..maxHeight = maxHeight
+      ..bodyScrolls = bodyScrolls;
+  }
+}
+
+class _RenderFixedEnds extends RenderBox
+    with SlottedContainerRenderObjectMixin<_Part, RenderBox> {
+  _RenderFixedEnds({required this._maxHeight, required this._bodyScrolls});
+
+  /// The least room worth leaving the body between a header and a footer
+  /// that stay where they are: about two rows of a form.
+  static const minBodyHeight = 96.0;
+
+  double get maxHeight => _maxHeight;
+  double _maxHeight;
+  set maxHeight(double value) {
+    if (value == _maxHeight) return;
+    _maxHeight = value;
+    markNeedsLayout();
+  }
+
+  bool get bodyScrolls => _bodyScrolls;
+  bool _bodyScrolls;
+  set bodyScrolls(bool value) {
+    if (value == _bodyScrolls) return;
+    _bodyScrolls = value;
+    markNeedsLayout();
+  }
+
+  /// The parts there are, top to bottom.
+  Iterable<RenderBox> get _parts => _Part.values.map(childForSlot).nonNulls;
+
+  @override
+  void performLayout() {
+    final across = BoxConstraints.tightFor(width: constraints.maxWidth);
+    double heightOf(RenderBox? part, BoxConstraints constraints) {
+      if (part == null) return 0;
+      part.layout(constraints, parentUsesSize: true);
+      return part.size.height;
+    }
+
+    final header = childForSlot(_Part.header);
+    final body = childForSlot(_Part.body);
+    final footer = childForSlot(_Part.footer);
+    final headerHeight = heightOf(header, across);
+    final footerHeight = heightOf(footer, across);
+    final room = maxHeight - headerHeight - footerHeight;
+    final bodyHeight = heightOf(
+      body,
+      room >= minBodyHeight
+          ? across.copyWith(maxHeight: room)
+          // A body that scrolls by itself needs some bound all the same.
+          : bodyScrolls
+          ? across.copyWith(maxHeight: minBodyHeight)
+          : across,
+    );
+    var top = 0.0;
+    for (final (part, height) in [
+      (header, headerHeight),
+      (body, bodyHeight),
+      (footer, footerHeight),
+    ]) {
+      if (part != null) {
+        (part.parentData! as BoxParentData).offset = Offset(0, top);
+      }
+      top += height;
+    }
+    size = constraints.constrain(Size(constraints.maxWidth, top));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    for (final part in _parts) {
+      context.paintChild(
+        part,
+        offset + (part.parentData! as BoxParentData).offset,
+      );
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    for (final part in _parts) {
+      final hit = result.addWithPaintOffset(
+        offset: (part.parentData! as BoxParentData).offset,
+        position: position,
+        hitTest: (result, position) => part.hitTest(result, position: position),
+      );
+      if (hit) return true;
+    }
+    return false;
+  }
+}
+
+/// The part of a dialog that scrolls between a header and a footer that
+/// stay where they are: its [child], set in by [padding], with a hairline
+/// along the edge it goes [under] the header by, and the one it goes [over]
+/// the footer by, each faded in as the content goes past it, like the
+/// pages' title bars.
+class _ScrollingBody extends StatefulWidget {
+  const _ScrollingBody({
+    required this.padding,
+    required this.under,
+    required this.over,
+    required this.child,
+  });
+
+  final EdgeInsets padding;
+  final bool under;
+  final bool over;
+  final Widget child;
+
+  @override
+  State<_ScrollingBody> createState() => _ScrollingBodyState();
+}
+
+class _ScrollingBodyState extends State<_ScrollingBody> {
+  /// How much of the content has gone under the header and how much is
+  /// still to come over the footer, each up to the 16 the hairlines take to
+  /// fade in.
+  double _hidden = 0;
+  double _toCome = 0;
+
+  bool _scrolled(Notification notification) {
+    // Only this one's own, not a list's in it.
+    final metrics = switch (notification) {
+      ScrollUpdateNotification(depth: 0, :final metrics) => metrics,
+      ScrollMetricsNotification(depth: 0, :final metrics) => metrics,
+      _ => null,
+    };
+    if (metrics != null) {
+      final hidden = math.min(metrics.extentBefore, 16.0);
+      final toCome = math.min(metrics.extentAfter, 16.0);
+      if (hidden != _hidden || toCome != _toCome) {
+        setState(() {
+          _hidden = hidden;
+          _toCome = toCome;
+        });
+      }
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = context.colors.wB;
+    BorderSide hairline(bool shown, double past) => shown && past > 0
+        ? BorderSide(width: 0.5, color: ink.withValues(alpha: 0.16 * past / 16))
+        : BorderSide.none;
+    return NotificationListener<Notification>(
+      onNotification: _scrolled,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border(
+            top: hairline(widget.under, _hidden),
+            bottom: hairline(widget.over, _toCome),
+          ),
+        ),
+        child: SingleChildScrollView(
+          padding: widget.padding,
+          child: widget.child,
+        ),
+      ),
     );
   }
 }
